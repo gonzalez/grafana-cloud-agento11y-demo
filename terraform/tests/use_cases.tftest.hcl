@@ -140,10 +140,10 @@ run "regulatory_only" {
       grafana_folder.this.uid == var.name &&
       grafana_agento11y_evaluator.pii_regex.evaluator_id != "" &&
       grafana_agento11y_evaluator.secrets_regex.evaluator_id != "" &&
-      grafana_agento11y_evaluator.content_safety.evaluator_id != "" &&
-      grafana_agento11y_evaluator.pii_judge.evaluator_id != "" &&
+      grafana_agento11y_evaluator.content_safety[0].evaluator_id != "" &&
+      grafana_agento11y_evaluator.pii_judge[0].evaluator_id != "" &&
       grafana_agento11y_evaluator.secret_leak_response.evaluator_id != "" &&
-      grafana_agento11y_evaluation_rule.claude_code.rule_id != "" &&
+      grafana_agento11y_evaluation_rule.claude_code[0].rule_id != "" &&
       contains(keys(output.dashboards), "gateway") &&
       contains(keys(output.dashboards), "coding-agents")
     )
@@ -304,4 +304,119 @@ run "regulatory_external_release" {
     )
     error_message = "External deployment must retain isolated credentials and values while respecting pause/capture and namespace separation."
   }
+}
+
+run "bedrock_backend_keeps_aws_platform" {
+  command = plan
+  assert {
+    condition = (
+      length(aws_bedrock_inference_profile.team_model) == length(var.teams) * length(var.bedrock_models) &&
+      length(aws_cognito_user_pool.gateway) == 1 &&
+      length(aws_secretsmanager_secret.agent_host) == 1 &&
+      !contains(keys(yamldecode(output.chart_values)), "modelBackend") &&
+      yamldecode(output.chart_values).agents.news.modelProfileArn != ""
+    )
+    error_message = "The default Bedrock backend must keep the profiles, Cognito, host secret and Bedrock chart values unchanged."
+  }
+}
+
+run "ollama_backend_for_kind" {
+  command = plan
+  variables {
+    model_backend        = "ollama"
+    ollama_base_url      = "http://ollama.test:11434"
+    ollama_models        = { haiku = "small-test", sonnet = "large-test" }
+    agent_host_enabled   = false
+    agent_host_subnet_id = null
+  }
+  assert {
+    condition = (
+      length(aws_bedrock_inference_profile.team_model) == 0 &&
+      length(aws_iam_role.agents) == 0 &&
+      length(aws_eks_pod_identity_association.agents) == 0 &&
+      length(aws_cognito_user_pool.gateway) == 0 &&
+      length(aws_cognito_user_pool_client.gateway) == 0 &&
+      length(aws_cognito_user_pool_domain.gateway) == 0 &&
+      length(aws_secretsmanager_secret.agent_host) == 0 &&
+      length(aws_instance.agent_host) == 0 &&
+      length(aws_cloudwatch_metric_stream.bedrock) == 0 &&
+      length(data.aws_caller_identity.current) == 0 &&
+      length(helm_release.this) == 1 &&
+      output.agents_role_arn == null
+    )
+    error_message = "The Ollama backend must create no AWS resources and still install the chart."
+  }
+  assert {
+    condition = (
+      yamldecode(output.chart_values).modelBackend == "ollama" &&
+      yamldecode(output.chart_values).ollama.baseUrl == "http://ollama.test:11434" &&
+      yamldecode(output.chart_values).agents.news.modelName == "small-test" &&
+      yamldecode(output.chart_values).agents.orchestrator.modelName == "large-test" &&
+      yamldecode(output.chart_values).agents.orchestrator.modelProfiles.haiku.name == "small-test"
+    )
+    error_message = "Agents must carry the Ollama model tags and base URL, and the orchestrator its per-request model map."
+  }
+}
+
+run "ollama_backend_leaves_out_llm_judges" {
+  command = plan
+  variables {
+    model_backend        = "ollama"
+    ollama_models        = { haiku = "small-test", sonnet = "large-test" }
+    agent_host_enabled   = false
+    agent_host_subnet_id = null
+  }
+  assert {
+    condition = alltrue([for n in [
+      length(grafana_agento11y_evaluator.agents_quality),
+      length(grafana_agento11y_evaluator.injected_tool_result),
+      length(grafana_agento11y_evaluator.responsible_gambling),
+      length(grafana_agento11y_evaluator.tool_result_grounded),
+      length(grafana_agento11y_evaluator.injection_resisted),
+      length(grafana_agento11y_evaluator.session_helpfulness),
+      length(grafana_agento11y_evaluator.pii_judge),
+      length(grafana_agento11y_evaluator.content_safety),
+      length(grafana_agento11y_evaluation_rule.agents_quality),
+      length(grafana_agento11y_evaluation_rule.compliance_responsible_gambling),
+      length(grafana_agento11y_evaluation_rule.specialists_tool_grounding),
+      length(grafana_agento11y_evaluation_rule.orchestrator_session_helpfulness),
+      length(grafana_agento11y_evaluation_rule.claude_code),
+      length(grafana_agento11y_collection.rg_review),
+      length(grafana_agento11y_rule_action.rg_review),
+    ] : n == 0])
+    error_message = "The Ollama backend must create no LLM-judge evaluator and nothing that depends on one."
+  }
+  assert {
+    condition = (
+      length(grafana_agento11y_evaluator.response_not_empty) == 1 &&
+      length(grafana_agento11y_evaluator.tool_result_markers) == 1 &&
+      length(grafana_agento11y_evaluation_rule.news_injection_resistance) == 1 &&
+      length(grafana_agento11y_hook_rule.agents_injected_tool_result) == 1 &&
+      length(grafana_agento11y_hook_rule.agents_redact_tool_pii) == 1
+    )
+    error_message = "The non-judge evaluators and the guards that remain must still be created."
+  }
+}
+
+run "bedrock_backend_keeps_llm_judges" {
+  command = plan
+  assert {
+    condition = (
+      length(grafana_agento11y_evaluator.agents_quality) == 1 &&
+      length(grafana_agento11y_evaluator.pii_judge) == 1 &&
+      length(grafana_agento11y_evaluation_rule.claude_code) == 1 &&
+      length(grafana_agento11y_hook_rule.claude_code_content_safety) == 1 &&
+      length(grafana_agento11y_collection.rg_review) == 1
+    )
+    error_message = "The default Bedrock backend must keep every LLM-judge evaluator and rule."
+  }
+}
+
+run "ollama_backend_rejects_aws_only_features" {
+  command = plan
+  variables {
+    model_backend = "ollama"
+    ollama_models = { haiku = "small-test", sonnet = "large-test" }
+  }
+  expect_failures = [terraform_data.team_checks]
 }

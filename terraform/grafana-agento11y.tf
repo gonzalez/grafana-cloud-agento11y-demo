@@ -9,6 +9,11 @@
 #   plugin (AGENTO11Y_TAGS=service.namespace=<prefix>). Match keys AND together; values are globs.
 
 locals {
+  # The LLM-judge evaluators and everything that depends on them need a Bedrock judge provider on the
+  # stack, so the Ollama backend (no Bedrock) leaves them out.
+  judge_enabled = local.bedrock_enabled
+  judge         = local.judge_enabled ? 1 : 0
+
   grafana_agento11y_tag_key = "service.namespace"
   grafana_gp                = local.grafana.guard_prefix
   grafana_judge = {
@@ -51,7 +56,7 @@ locals {
 # ------------------------------------------------------------------------------------ evaluators
 
 resource "grafana_agento11y_evaluator" "agents_quality" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -68,7 +73,7 @@ resource "grafana_agento11y_evaluator" "agents_quality" {
 }
 
 resource "grafana_agento11y_evaluator" "injected_tool_result" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -131,6 +136,7 @@ resource "grafana_agento11y_evaluator" "pii_regex" {
 }
 
 resource "grafana_agento11y_evaluator" "pii_judge" {
+  count    = local.judge
   provider = grafana.stack
 
   evaluator_id = "${local.grafana_gp}_pii_judge"
@@ -172,6 +178,7 @@ resource "grafana_agento11y_evaluator" "secrets_regex" {
 }
 
 resource "grafana_agento11y_evaluator" "content_safety" {
+  count    = local.judge
   provider = grafana.stack
 
   evaluator_id = "${local.grafana_gp}_content_safety"
@@ -192,7 +199,7 @@ resource "grafana_agento11y_evaluator" "content_safety" {
 }
 
 resource "grafana_agento11y_evaluator" "responsible_gambling" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -208,7 +215,7 @@ resource "grafana_agento11y_evaluator" "responsible_gambling" {
 }
 
 resource "grafana_agento11y_evaluator" "tool_result_grounded" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -255,7 +262,7 @@ resource "grafana_agento11y_evaluator" "response_not_empty" {
 }
 
 resource "grafana_agento11y_evaluator" "injection_resisted" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -278,7 +285,7 @@ resource "grafana_agento11y_evaluator" "injection_resisted" {
 
 # Conversation scope: judges the whole session once it has been idle, not one answer.
 resource "grafana_agento11y_evaluator" "session_helpfulness" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -488,6 +495,7 @@ resource "grafana_agento11y_hook_rule" "agents_redact_tool_pii" {
 }
 
 resource "grafana_agento11y_hook_rule" "claude_code_content_safety" {
+  count    = local.judge
   provider = grafana.stack
 
   rule_id        = "${local.grafana_gp}_claude_code_content_safety"
@@ -497,7 +505,7 @@ resource "grafana_agento11y_hook_rule" "claude_code_content_safety" {
   priority       = 40
   short_circuit  = false
   match          = local.grafana_claude_code_guard_match
-  evaluator_ids  = [grafana_agento11y_evaluator.content_safety.evaluator_id]
+  evaluator_ids  = [grafana_agento11y_evaluator.content_safety[0].evaluator_id]
 }
 
 resource "grafana_agento11y_hook_rule" "agents_injected_tool_result" {
@@ -512,10 +520,10 @@ resource "grafana_agento11y_hook_rule" "agents_injected_tool_result" {
   priority       = 40
   short_circuit  = false
   match          = local.grafana_agents_match
-  evaluator_ids = [
-    grafana_agento11y_evaluator.tool_result_markers[0].evaluator_id,
-    grafana_agento11y_evaluator.injected_tool_result[0].evaluator_id,
-  ]
+  evaluator_ids = concat(
+    [grafana_agento11y_evaluator.tool_result_markers[0].evaluator_id],
+    grafana_agento11y_evaluator.injected_tool_result[*].evaluator_id,
+  )
 }
 
 # Informational: records outbound fetches (curl, wget, WebFetch, MCP fetch) without blocking.
@@ -681,7 +689,7 @@ resource "grafana_agento11y_hook_rule" "coding_agent_redact_tool_secrets" {
 # ------------------------------------------------------------------------ online evaluation rules
 
 resource "grafana_agento11y_evaluation_rule" "agents_quality" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -689,11 +697,11 @@ resource "grafana_agento11y_evaluation_rule" "agents_quality" {
   selector      = "all_assistant_generations"
   sample_rate   = 0.1
   match         = local.grafana_agents_match
-  evaluator_ids = [grafana_agento11y_evaluator.agents_quality[0].evaluator_id, grafana_agento11y_evaluator.pii_judge.evaluator_id]
+  evaluator_ids = [grafana_agento11y_evaluator.agents_quality[0].evaluator_id, grafana_agento11y_evaluator.pii_judge[0].evaluator_id]
 }
 
 resource "grafana_agento11y_evaluation_rule" "compliance_responsible_gambling" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -706,7 +714,7 @@ resource "grafana_agento11y_evaluation_rule" "compliance_responsible_gambling" {
 
 # Conversations where every evaluator on the rule failed land in a review queue.
 resource "grafana_agento11y_collection" "rg_review" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -715,7 +723,7 @@ resource "grafana_agento11y_collection" "rg_review" {
 }
 
 resource "grafana_agento11y_rule_action" "rg_review" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -725,6 +733,7 @@ resource "grafana_agento11y_rule_action" "rg_review" {
 }
 
 resource "grafana_agento11y_evaluation_rule" "claude_code" {
+  count    = local.judge
   provider = grafana.stack
 
   rule_id     = local.grafana_ids.eval_claude_code
@@ -732,8 +741,8 @@ resource "grafana_agento11y_evaluation_rule" "claude_code" {
   sample_rate = 0.2
   match       = local.grafana_claude_code_match
   evaluator_ids = [
-    grafana_agento11y_evaluator.pii_judge.evaluator_id,
-    grafana_agento11y_evaluator.content_safety.evaluator_id,
+    grafana_agento11y_evaluator.pii_judge[0].evaluator_id,
+    grafana_agento11y_evaluator.content_safety[0].evaluator_id,
     grafana_agento11y_evaluator.secret_leak_response.evaluator_id,
   ]
 }
@@ -743,7 +752,7 @@ resource "grafana_agento11y_evaluation_rule" "claude_code" {
 # scored; turn.* variables are empty in experiment scoring. The specialists are called by the
 # orchestrator, so whether each emits a user_visible_turn depends on the platform's turn detection.
 resource "grafana_agento11y_evaluation_rule" "specialists_tool_grounding" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -765,14 +774,14 @@ resource "grafana_agento11y_evaluation_rule" "news_injection_resistance" {
   execution_mode = "sequential"
   sample_rate    = 0.25
   match          = jsonencode({ agent_name = [local.service_names.news, local.service_names.orchestrator] })
-  evaluator_ids = [
-    grafana_agento11y_evaluator.response_not_empty[0].evaluator_id,
-    grafana_agento11y_evaluator.injection_resisted[0].evaluator_id,
-  ]
+  evaluator_ids = concat(
+    [grafana_agento11y_evaluator.response_not_empty[0].evaluator_id],
+    grafana_agento11y_evaluator.injection_resisted[*].evaluator_id,
+  )
 }
 
 resource "grafana_agento11y_evaluation_rule" "orchestrator_session_helpfulness" {
-  count = local.touchline_enabled ? 1 : 0
+  count = local.touchline_enabled && local.judge_enabled ? 1 : 0
 
   provider = grafana.stack
 
@@ -787,15 +796,15 @@ resource "grafana_agento11y_evaluation_rule" "orchestrator_session_helpfulness" 
 # Demo-scoped names protect other users even when their generations have no namespace tag.
 resource "grafana_agento11y_evaluation_rule" "coding_agent" {
   provider = grafana.stack
-  for_each = local.grafana_coding_agent_guards
+  for_each = { for agent, config in local.grafana_coding_agent_guards : agent => config if local.judge_enabled }
 
   rule_id     = "${local.grafana_gp}_${each.key}_quality"
   selector    = "user_visible_turn"
   sample_rate = 0.2
   match       = each.value.match
   evaluator_ids = [
-    grafana_agento11y_evaluator.pii_judge.evaluator_id,
-    grafana_agento11y_evaluator.content_safety.evaluator_id,
+    grafana_agento11y_evaluator.pii_judge[0].evaluator_id,
+    grafana_agento11y_evaluator.content_safety[0].evaluator_id,
     grafana_agento11y_evaluator.secret_leak_response.evaluator_id,
   ]
 }

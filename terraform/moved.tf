@@ -166,3 +166,25 @@ moved {
   from = aws_secretsmanager_secret_version.agent_host
   to   = aws_secretsmanager_secret_version.agent_host[0]
 }
+
+# The LLM-judge pieces gained a count so the Ollama backend can leave them out. Upgrades in place.
+
+moved {
+  from = grafana_agento11y_evaluator.pii_judge
+  to   = grafana_agento11y_evaluator.pii_judge[0]
+}
+
+moved {
+  from = grafana_agento11y_evaluator.content_safety
+  to   = grafana_agento11y_evaluator.content_safety[0]
+}
+
+moved {
+  from = grafana_agento11y_hook_rule.claude_code_content_safety
+  to   = grafana_agento11y_hook_rule.claude_code_content_safety[0]
+}
+
+moved {
+  from = grafana_agento11y_evaluation_rule.claude_code
+  to   = grafana_agento11y_evaluation_rule.claude_code[0]
+}

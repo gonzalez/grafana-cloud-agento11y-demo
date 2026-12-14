@@ -27,6 +27,14 @@ resource "terraform_data" "team_checks" {
       error_message = "The in-app agents belong to teams ${join(", ", distinct(values(local.agent_teams)))}; keep all of them in var.teams."
     }
     precondition {
+      condition     = local.bedrock_enabled || (!var.agent_host_enabled && !local.regulatory_enabled && !var.bedrock_invocation_logging_enabled)
+      error_message = "model_backend = \"ollama\" needs agent_host_enabled = false, use_cases = [\"touchline\"] and bedrock_invocation_logging_enabled = false: the agent host, the regulatory app and invocation logging are AWS and Bedrock only."
+    }
+    precondition {
+      condition     = local.bedrock_enabled || alltrue([for key in distinct(values(var.agent_models)) : contains(keys(var.ollama_models), key)])
+      error_message = "ollama_models must have a model tag for every key in agent_models."
+    }
+    precondition {
       condition     = alltrue([for t, models in var.team_model_allowlist : contains(var.teams, t) && alltrue([for m in models : contains(var.gateway_models, m)])])
       error_message = "team_model_allowlist keys must be teams and its values must be gateway_models keys."
     }
@@ -118,7 +126,24 @@ resource "kubernetes_secret_v1" "experiments" {
 locals {
   model_profile_arn = { for k, p in aws_bedrock_inference_profile.team_model : k => p.arn }
 
-  chart_values = local.touchline_enabled ? {
+  # Per-agent model fields. Bedrock: the team's inference profile ARN and the system profile id.
+  # Ollama: no ARN, and the model tag stands in for the name the app records and sends.
+  agent_model_fields = { for role, team in local.agent_teams : role => merge(
+    {
+      team      = team
+      modelKey  = var.agent_models[role]
+      modelName = local.bedrock_enabled ? var.bedrock_models[var.agent_models[role]] : var.ollama_models[var.agent_models[role]]
+    },
+    local.bedrock_enabled ? { modelProfileArn = local.model_profile_arn["${team}.${var.agent_models[role]}"] } : { modelProfileArn = "" },
+    role == "orchestrator" ? {
+      modelProfiles = { for key, id in var.bedrock_models : key => merge(
+        { name = local.bedrock_enabled ? id : lookup(var.ollama_models, key, id) },
+        local.bedrock_enabled ? { arn = local.model_profile_arn["${team}.${key}"] } : {}
+      ) }
+    } : {}
+  ) if local.touchline_enabled }
+
+  chart_values = local.touchline_enabled ? merge({
     nameOverride = local.prefix
     namespace    = var.namespace
     images = {
@@ -135,28 +160,15 @@ locals {
       faro        = kubernetes_secret_v1.faro[0].metadata[0].name
       experiments = kubernetes_secret_v1.experiments[0].metadata[0].name
     }
-    aws = { region = data.aws_region.current.region }
-    agents = { for role, team in local.agent_teams : role => merge(
-      {
-        team            = team
-        modelKey        = var.agent_models[role]
-        modelName       = var.bedrock_models[var.agent_models[role]]
-        modelProfileArn = local.model_profile_arn["${team}.${var.agent_models[role]}"]
-      },
-      role == "orchestrator" ? {
-        modelProfiles = { for key, id in var.bedrock_models : key => {
-          arn  = local.model_profile_arn["${team}.${key}"]
-          name = id
-        } }
-      } : {}
-    ) }
+    aws            = { region = data.aws_region.current.region }
+    agents         = local.agent_model_fields
     contentCapture = var.content_capture
     traffic = {
       enabled               = var.traffic_enabled
       siteRequestsPerMinute = var.site_requests_per_minute
     }
     site = { ingress = var.site_ingress }
-  } : null
+  }, { for k, v in { modelBackend = "ollama", ollama = { baseUrl = var.ollama_base_url } } : k => v if !local.bedrock_enabled }) : null
 }
 
 resource "helm_release" "this" {

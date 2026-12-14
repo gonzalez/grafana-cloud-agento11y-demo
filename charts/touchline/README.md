@@ -154,6 +154,8 @@ Keys marked Frozen are the ones the Terraform module sets; `values.schema.json` 
 | `secrets.faro` | string | `touchline-faro` | Existing Secret (key `collector_url`, may be absent/empty) for frontend observability. Frozen. |
 | `secrets.experiments` | string | `""` | Existing Secret (keys `grafana_url`, `token`) for the experiments job's control-plane calls (`AGENTO11Y_GRAFANA_URL`/`AGENTO11Y_SERVICE_ACCOUNT_TOKEN`): publishing the stored test suite, and every read the ingest token is refused, including evaluator scores. Terraform always sets it. Empty omits both env vars, and runs then fail at their first score read. |
 | `aws.region` | string | `eu-west-1` | Region passed to the agents as `AWS_REGION`. Frozen. |
+| `modelBackend` | `bedrock` or `ollama` | `bedrock` | `ollama` makes the agents call a local Ollama server (`BEDROCK_API=ollama`) instead of Bedrock: no `AWS_REGION`, no profile ARN, and each agent's `modelName` is the Ollama model tag. |
+| `ollama.baseUrl` | string | `http://host.docker.internal:11434` | Ollama address reachable from the pods; used only when `modelBackend` is `ollama`. |
 | `agentVersion` | string | `v1` | `AGENT_VERSION` on every agent, the load generator and the experiments job. Must be identical on the orchestrator and the experiments job: the runner computes each prompt variant's version independently in both processes and compares them. |
 | `agents.<role>.modelProfileArn` | string | `""` | Bedrock application inference profile ARN for that agent (`MODEL_PROFILE_ARN`). Frozen key shape (`agents` map, `modelProfileArn`/`team` fields). |
 | `agents.<role>.modelKey` | string | see `values.yaml` | `MODEL_KEY`: the `bedrock_models` key for this agent's default profile (e.g. `haiku`). |
