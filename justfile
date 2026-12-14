@@ -44,6 +44,7 @@ lint:
     tflint --chdir=terraform
     git ls-files -co --exclude-standard -z '*Dockerfile' '*Dockerfile.*' ':!*.dockerignore' | xargs -0 -r hadolint
     helm lint charts/touchline -f charts/touchline/ci/test-values.yaml
+    helm lint charts/touchline -f charts/touchline/ci/ollama-values.yaml
     helm template touchline charts/touchline -f charts/touchline/ci/test-values.yaml | kubeconform -strict -summary -
     # The images drop the npm CLI (docs/security.md), so no container may exec npm or npx.
     ! helm template touchline charts/touchline -f charts/touchline/ci/test-values.yaml | grep -nE 'command: \["(npm|npx)"'

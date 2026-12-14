@@ -1,0 +1,14 @@
+# Copy to terraform.tfvars (gitignored) and fill in. Never commit the real file.
+
+# kind create cluster --name touchline   ->   context kind-touchline
+kube_context = "kind-touchline"
+
+grafana_cloud_stack_slug = "your-stack"
+grafana_stack_url        = "https://your-stack.grafana.net"
+
+# Tokens: prefer TF_VAR_grafana_cloud_access_policy_token and friends in your shell over this file.
+grafana_cloud_access_policy_token   = "REPLACE_ME"
+grafana_stack_service_account_token = "REPLACE_ME"
+
+# ollama_base_url = "http://host.docker.internal:11434"
+# ollama_models   = { haiku = "qwen3:8b", sonnet = "qwen3:8b" }

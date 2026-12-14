@@ -46,6 +46,7 @@ Guides = [
     { "Coding Agents and the Gateway" = "coding-agents.md" },
     { "Growing the Traffic Corpus" = "traffic-corpus.md" },
     { "Deploy Alternatives" = "deploy-alternatives.md" },
+    { "Local kind with Ollama" = "local-kind.md" },
 ]
 
 [[site.nav]]
