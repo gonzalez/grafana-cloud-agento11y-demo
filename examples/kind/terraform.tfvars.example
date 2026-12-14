@@ -12,3 +12,5 @@ grafana_stack_service_account_token = "REPLACE_ME"
 
 # ollama_base_url = "http://host.docker.internal:11434"
 # ollama_models   = { haiku = "qwen3:8b", sonnet = "qwen3:8b" }
+# Notional prices for the cost panels; the default is the Haiku-equivalent 1.10 / 5.50 per million.
+# ollama_pricing  = { "qwen3:8b" = { input_per_million = 1.10, output_per_million = 5.50 } }

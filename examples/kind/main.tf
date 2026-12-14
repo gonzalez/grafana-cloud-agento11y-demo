@@ -15,6 +15,7 @@ module "demo" {
   model_backend                      = "ollama"
   ollama_base_url                    = var.ollama_base_url
   ollama_models                      = var.ollama_models
+  ollama_pricing                     = var.ollama_pricing
   agent_host_enabled                 = false
   bedrock_invocation_logging_enabled = false
   bedrock_metric_stream_enabled      = false

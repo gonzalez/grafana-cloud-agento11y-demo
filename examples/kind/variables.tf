@@ -25,6 +25,15 @@ variable "ollama_models" {
   }
 }
 
+variable "ollama_pricing" {
+  description = "Ollama model tag => notional USD per million tokens, used by the cost panels and the load generator budget. Local inference has no list price. A tag without an entry uses the Haiku-equivalent 1.10 input and 5.50 output. Not a bill."
+  type = map(object({
+    input_per_million  = number
+    output_per_million = number
+  }))
+  default = {}
+}
+
 variable "images" {
   description = "Image registry, name prefix and tag. The published images do not include the Ollama backend yet, so the default is a local build loaded into kind: `docker build -t local/gc-agento11y-agents:dev -f apps/agents/Dockerfile apps`, then import it (docs/local-kind.md). Set to null to use the published release images once one includes the Ollama backend."
   type = object({

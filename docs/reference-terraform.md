@@ -78,6 +78,7 @@ cannot replace the host.
 | `model_backend` | string | `"bedrock"` | `bedrock` is the AWS deployment. `ollama` is the local one for kind: no inference profiles, Pod Identity, Cognito, agent host or CloudWatch streams, and the in-app agents call Ollama. Needs `agent_host_enabled = false`, `use_cases = ["touchline"]` and `bedrock_invocation_logging_enabled = false`. See [Local kind with Ollama](local-kind.md). |
 | `ollama_base_url` | string | `"http://host.docker.internal:11434"` | Ollama address as the pods see it. Used only with `model_backend = "ollama"`. |
 | `ollama_models` | map(string) | `{ haiku = "qwen3:8b", sonnet = "qwen3:8b" }` | `bedrock_models` key to Ollama model tag. Must cover every key in `agent_models`. |
+| `ollama_pricing` | map(object) | `{}` | Ollama tag to `{ input_per_million, output_per_million }` notional USD. Feeds the Touchline cost panels and the load generator budget (`loadgen.modelPrices`). A tag without an entry uses 1.10 and 5.50, the Haiku-equivalent rate. Not a bill. |
 
 ### Developers, teams and the gateway
 

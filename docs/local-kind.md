@@ -18,7 +18,13 @@ unchanged: `model_backend` defaults to `bedrock`.
 | Claude Code gateway, Cognito, agent host | yes | no |
 | Bedrock metric stream and invocation logging | optional | no |
 | Regulatory use case | optional | no |
-| Cost | Bedrock rates | not priced, local inference |
+| Cost | Bedrock rates | notional reference price (`ollama_pricing`) |
+
+Local inference has no list price, so the in-app cost panels and the load generator's daily budget
+use a notional reference price per Ollama tag: the Haiku-equivalent 1.10 input and 5.50 output USD
+per million tokens unless `ollama_pricing` sets another. It makes the dashboards behave like the AWS
+deployment; it is not a bill. The Claude Code cost series is computed by Claude Code itself and
+stays 0 for a model it does not price.
 
 The Bedrock dashboard stays empty. The Agent Observability LLM-judge evaluators and the rules that
 depend on them are not created, because the judges need a Bedrock judge provider on the stack. The
