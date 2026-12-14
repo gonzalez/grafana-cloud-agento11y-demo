@@ -72,6 +72,18 @@
         "region": { "type": "string", "minLength": 1 }
       }
     },
+    "modelBackend": {
+      "type": "string",
+      "enum": ["bedrock", "ollama"],
+      "description": "bedrock calls the per-team inference profiles; ollama calls a local Ollama server."
+    },
+    "ollama": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "baseUrl": { "type": "string", "minLength": 1 }
+      }
+    },
     "agents": {
       "type": "object",
       "description": "One entry per in-app agent; keys become the Deployment/Service name suffix.",
@@ -89,9 +101,8 @@
             "description": "Extra profiles for the orchestrator's x-agent-model routing, rendered as MODEL_PROFILES (JSON). Map key -> {arn, name}.",
             "additionalProperties": {
               "type": "object",
-              "required": ["arn"],
               "properties": {
-                "arn": { "type": "string", "minLength": 1 },
+                "arn": { "type": "string", "minLength": 1, "description": "Inference profile ARN. Omitted when modelBackend is ollama." },
                 "name": { "type": "string" }
               }
             }

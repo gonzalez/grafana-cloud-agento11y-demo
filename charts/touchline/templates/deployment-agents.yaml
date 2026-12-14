@@ -55,8 +55,15 @@ spec:
               value: {{ include "touchline.resourceAttributes" (dict "root" $root) }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: "http://{{ include "touchline.prefix" $root }}-alloy:4318"
+            {{- if eq $root.Values.modelBackend "ollama" }}
+            - name: BEDROCK_API
+              value: ollama
+            - name: OLLAMA_BASE_URL
+              value: {{ $root.Values.ollama.baseUrl | quote }}
+            {{- else }}
             - name: MODEL_PROFILE_ARN
               value: {{ $cfg.modelProfileArn | quote }}
+            {{- end }}
             - name: MODEL_KEY
               value: {{ $cfg.modelKey | quote }}
             - name: MODEL_NAME
@@ -65,8 +72,10 @@ spec:
             - name: MODEL_PROFILES
               value: {{ $cfg.modelProfiles | toJson | quote }}
             {{- end }}
+            {{- if ne $root.Values.modelBackend "ollama" }}
             - name: AWS_REGION
               value: {{ $root.Values.aws.region }}
+            {{- end }}
             - name: CONTENT_CAPTURE
               value: {{ $root.Values.contentCapture | quote }}
             - name: AGENTO11Y_PROTOCOL

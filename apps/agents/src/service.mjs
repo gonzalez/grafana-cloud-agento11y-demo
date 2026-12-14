@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { context, propagation, trace, SpanKind, SpanStatusCode } from '@opentelemetry/api';
 import { TOOLS, marketForText } from '@touchline/mcp-tools/tools';
-import { modelForRole, modelIdentity, modelCap, converseRuntime, converseMantle, stubModel } from './models.mjs';
+import { modelForRole, modelIdentity, modelProvider, modelCap, converseRuntime, converseMantle, converseOllama, stubModel } from './models.mjs';
 import { selectVariant } from './variants.mjs';
 import { startTelemetry, withTeam, TEAM_ATTRIBUTE } from './telemetry.mjs';
 import { createAgentClient, contentCaptureMode } from './agent-client.mjs';
@@ -70,6 +70,7 @@ export function compactToolResult(name, value, question = '') {
 
 function defaultModelCall() {
   if (process.env.STUB_MODEL === '1') return (args) => stubModel(args);
+  if (process.env.BEDROCK_API === 'ollama') return converseOllama;
   return process.env.BEDROCK_API === 'mantle' ? converseMantle : converseRuntime;
 }
 
@@ -99,7 +100,7 @@ export function createAgentService(options = {}) {
 
   async function runTool(tool, call, fields, generationVersion, model) {
     const args = call.toolUse.input ?? {};
-    return client.startToolExecution({ toolName: tool.name, toolCallId: call.toolUse.toolUseId, conversationId: fields.conversationId, agentName, agentVersion: generationVersion, requestModel: modelIdentity(model, models).name, requestProvider: 'anthropic', contentCapture: captureMode }, async (recorder) => {
+    return client.startToolExecution({ toolName: tool.name, toolCallId: call.toolUse.toolUseId, conversationId: fields.conversationId, agentName, agentVersion: generationVersion, requestModel: modelIdentity(model, models).name, requestProvider: modelProvider(), contentCapture: captureMode }, async (recorder) => {
       if (random() < faultRate) {
         trace.getSpan(context.active())?.setAttribute('app.fault', 'simulated');
         log('simulated_fault', { tool: tool.name, fault: 'simulated' });

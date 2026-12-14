@@ -1,0 +1,107 @@
+# The Ollama backend: test-values.yaml with no profile ARNs and local model tags. Fake values only.
+# Realistic fake values for `helm lint` / `helm template` in CI. Every ARN, id and hostname here
+# is fabricated (fake account id, fake profile ids) and safe to publish.
+nameOverride: touchline
+namespace: touchline
+deploymentEnvironment: demo
+
+images:
+  registry: ghcr.io/rknightion
+  namePrefix: gc-agento11y-
+  tag: "0.1.0"
+  pullSecret: ""
+
+serviceAccounts:
+  agents: touchline-agents
+  loadgen: touchline-loadgen
+  experiments: touchline-experiments
+  site: touchline-site
+
+secrets:
+  grafanaOtlp: touchline-grafana-otlp
+  agento11y: touchline-agento11y
+  faro: touchline-faro
+  experiments: touchline-experiments
+
+aws:
+  region: eu-west-1
+modelBackend: ollama
+ollama:
+  baseUrl: http://ollama.example.test:11434
+
+agentVersion: v1
+
+agents:
+  orchestrator:
+    modelProfileArn: ""
+    modelKey: sonnet
+    modelName: "large-test"
+    team: platform
+    modelProfiles:
+      haiku:
+        name: "small-test"
+      sonnet:
+        name: "large-test"
+  news:
+    modelProfileArn: ""
+    modelKey: haiku
+    modelName: "small-test"
+    team: newsroom
+  odds:
+    modelProfileArn: ""
+    modelKey: haiku
+    modelName: "small-test"
+    team: trading
+  editorial:
+    modelProfileArn: ""
+    modelKey: sonnet
+    modelName: "large-test"
+    team: newsroom
+  compliance:
+    modelProfileArn: ""
+    modelKey: haiku
+    modelName: "small-test"
+    team: platform
+
+agentResources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 512Mi
+
+contentCapture: true
+
+traffic:
+  enabled: true
+  siteRequestsPerMinute: 2
+  experimentsSchedule: "17 * * * *"
+
+loadgen:
+  dailyBudgetUsd: 5
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClassName: gp3
+
+siteBrowser:
+  enabled: true
+  schedule: "*/10 * * * *"
+
+experiments:
+  variantIds: "brief,balanced,contextual"
+
+site:
+  ingress:
+    className: nginx
+    host: touchline.example.com
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+
+redis:
+  image:
+    repository: redis
+    tag: "7.4.6"
+
+alloy:
+  enabled: true

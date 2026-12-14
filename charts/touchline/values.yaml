@@ -63,6 +63,15 @@ secrets:
 aws:
   region: eu-west-1
 
+# -- Where the in-app agents get completions. "bedrock" (default) calls the per-team application
+# inference profiles through EKS Pod Identity. "ollama" calls a local Ollama server over its
+# OpenAI-compatible API (BEDROCK_API=ollama): no AWS credentials, no profile ARNs, and each agent's
+# modelName is the Ollama model tag, for example qwen3:8b. For kind and other non-EKS clusters.
+modelBackend: bedrock
+ollama:
+  # -- Reachable from the pods. On kind with Ollama on the host, use the host gateway address.
+  baseUrl: http://host.docker.internal:11434
+
 # -- Recorded as AGENT_VERSION on every agent, the load generator and the experiments job. The
 # experiments runner computes each prompt variant's version independently in its own process and
 # the orchestrator's process (variantVersion() hashes the variant file plus AGENT_VERSION), so the

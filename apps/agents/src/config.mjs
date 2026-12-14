@@ -103,8 +103,10 @@ export function modelConfig(env = process.env) {
     try { parsed = JSON.parse(env.MODEL_PROFILES); } catch { throw new Error('MODEL_PROFILES must be JSON'); }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('MODEL_PROFILES must be a JSON object');
     for (const [key, value] of Object.entries(parsed)) {
-      if (!value || typeof value !== 'object' || typeof value.arn !== 'string') throw new Error(`MODEL_PROFILES.${key} needs an arn`);
-      profiles[key] = { arn: value.arn.trim(), name: (typeof value.name === 'string' && value.name.trim()) || key };
+      // The Ollama backend has no inference profile, so the ARN is optional there only.
+      const arn = value?.arn ?? (env.BEDROCK_API === 'ollama' ? '' : undefined);
+      if (!value || typeof value !== 'object' || typeof arn !== 'string') throw new Error(`MODEL_PROFILES.${key} needs an arn`);
+      profiles[key] = { arn: arn.trim(), name: (typeof value.name === 'string' && value.name.trim()) || key };
     }
   }
   const defaultKey = (env.MODEL_KEY || Object.keys(profiles)[0] || 'default').trim();

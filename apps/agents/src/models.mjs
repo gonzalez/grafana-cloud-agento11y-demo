@@ -26,8 +26,10 @@ export function modelForRole(_role, override, models = modelConfig()) {
   if (override !== undefined && !Object.hasOwn(models.profiles, override)) throw new Error('invalid x-agent-model');
   return override ?? models.defaultKey;
 }
+/** Provider recorded on generations and tool executions: the selected backend, not always Anthropic. */
+export function modelProvider() { return process.env.BEDROCK_API === 'ollama' ? 'ollama' : 'anthropic'; }
 export function modelIdentity(key, models = modelConfig()) {
-  return { provider: 'anthropic', name: models.profiles[key]?.name ?? key };
+  return { provider: modelProvider(), name: models.profiles[key]?.name ?? key };
 }
 export function profileArn(key, models = modelConfig()) {
   return validateProfileArn(models.profiles[key]?.arn);
@@ -73,6 +75,40 @@ export async function converseMantle({ role, model, messages, system, tools, too
   }
   const result = await response.json();
   return { content: (result.content ?? []).map((part) => part.type === 'tool_use' ? { type: 'toolUse', toolUse: { toolUseId: part.id, name: part.name, input: part.input } } : { type: 'text', text: part.text ?? '' }), stopReason: result.stop_reason, usage: { inputTokens: result.usage?.input_tokens ?? 0, outputTokens: result.usage?.output_tokens ?? 0 }, model };
+}
+
+const OLLAMA_FINISH = { stop: 'end_turn', tool_calls: 'tool_use', length: 'max_tokens' };
+function ollamaMessages(system, messages) {
+  const out = [{ role: 'system', content: system }];
+  for (const message of messages) {
+    const text = message.content.filter((part) => part.type === 'text').map((part) => part.text).join('\n');
+    const calls = message.content.filter((part) => part.type === 'toolUse');
+    for (const part of message.content.filter((item) => item.type === 'toolResult')) {
+      out.push({ role: 'tool', tool_call_id: part.toolResult.toolUseId, content: part.toolResult.content.map((item) => item.text ?? JSON.stringify(item.json)).join('\n') });
+    }
+    if (message.role === 'assistant') {
+      out.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls.map(({ toolUse }) => ({ id: toolUse.toolUseId, type: 'function', function: { name: toolUse.name, arguments: JSON.stringify(toolUse.input ?? {}) } })) } : {}) });
+    } else if (text) out.push({ role: 'user', content: text });
+  }
+  return out;
+}
+/**
+ * Local model through Ollama's OpenAI-compatible chat completions API (BEDROCK_API=ollama). The
+ * model is the profile's name (MODEL_NAME); there is no inference profile and no AWS credential.
+ */
+export async function converseOllama({ role, model, messages, system, tools, toolChoice, temperature, maxTokens, fetchImpl = fetch, models = modelConfig(), baseUrl = process.env.OLLAMA_BASE_URL || 'http://localhost:11434' }) {
+  const body = JSON.stringify({ model: models.profiles[model]?.name ?? model, max_tokens: maxTokens ?? modelCap(role), temperature: temperature ?? 0.2, reasoning_effort: 'none', stream: false, messages: ollamaMessages(system, messages), ...(tools.length ? { tools: tools.map((tool) => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } })), ...(toolChoice ? { tool_choice: 'required' } : {}) } : {}) });
+  const response = await fetchImpl(new URL('/v1/chat/completions', baseUrl), { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+  if (!response.ok) throw new Error(`ollama chat completions failed: ${response.status}`);
+  const result = await response.json();
+  const choice = result.choices?.[0];
+  const content = [
+    ...(choice?.message?.content ? [{ type: 'text', text: choice.message.content }] : []),
+    ...(choice?.message?.tool_calls ?? []).map((call) => ({ type: 'toolUse', toolUse: { toolUseId: call.id, name: call.function.name, input: JSON.parse(call.function.arguments || '{}') } })),
+  ];
+  const usage = { inputTokens: result.usage?.prompt_tokens ?? 0, outputTokens: result.usage?.completion_tokens ?? 0 };
+  if (!content.length) { const error = new Error(`ollama response has no visible content (finish_reason: ${choice?.finish_reason ?? 'unknown'})`); error.partialUsage = usage; error.stopReason = OLLAMA_FINISH[choice?.finish_reason]; throw error; }
+  return { content, stopReason: OLLAMA_FINISH[choice.finish_reason] ?? choice.finish_reason, usage, model };
 }
 
 /** Deterministic stand-in for Bedrock (STUB_MODEL=1): one tool call per specialist, then text. */

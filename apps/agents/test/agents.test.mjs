@@ -17,7 +17,7 @@ import {
   pickQuestion, pickFollowup, pickInjectionQuestion, DEFAULT_DAILY_CURVE, rateMultiplier, kickoffSlots,
   injectionBurstGapSeconds, injectionBurstSize, MAX_INJECTION_BURST_SIZE,
 } from '../src/loadgen.mjs';
-import { modelForRole, profileArn, converseRuntime, converseMantle } from '../src/models.mjs';
+import { modelForRole, modelIdentity, profileArn, converseRuntime, converseMantle, converseOllama } from '../src/models.mjs';
 import { modelConfig, supportsTemperature, specialistUrl, agentName, canonicalModelName, serviceNamespace, selfAgentName, currentRole } from '../src/config.mjs';
 import { contentCaptureMode } from '../src/agent-client.mjs';
 
@@ -685,4 +685,58 @@ test('loadgen skips a first question another process claimed in the shared store
     const down = { async set() { throw new Error('connect ECONNREFUSED'); } };
     assert.equal((await createLoadgen({ ...options, random: seeded(), claim: questionClaimer(down) }).tick()).payload.question, planned);
   } finally { await rm(dir, { recursive: true }); }
+});
+
+test('ollama sends OpenAI chat completions to the configured base URL and maps tool calls both ways', async () => {
+  const ollamaModels = { defaultKey: 'local', profiles: { local: { arn: '', name: 'qwen-test' } } };
+  const seen = [];
+  const reply = (message, finish, usage = { prompt_tokens: 7, completion_tokens: 2 }) => ({ ok: true, json: async () => ({ choices: [{ message, finish_reason: finish }], usage }) });
+  const base = { role: 'news', model: 'local', system: 'be brief', models: ollamaModels, baseUrl: 'http://ollama.test:11434', maxTokens: 123, temperature: 0.4,
+    tools: [{ name: 'get_news', description: 'news', inputSchema: { type: 'object', properties: { team: { type: 'string' } } } }] };
+
+  const toolTurn = await converseOllama({ ...base, toolChoice: true, messages: [{ role: 'user', content: [{ type: 'text', text: 'news?' }] }],
+    fetchImpl: async (url, init) => { seen.push({ url: String(url), body: JSON.parse(init.body) }); return reply({ content: null, tool_calls: [{ id: 'call-9', type: 'function', function: { name: 'get_news', arguments: '{"team":"Harbour City"}' } }] }, 'tool_calls'); } });
+  assert.equal(seen[0].url, 'http://ollama.test:11434/v1/chat/completions');
+  assert.equal(seen[0].body.model, 'qwen-test');
+  assert.equal(seen[0].body.max_tokens, 123);
+  assert.equal(seen[0].body.temperature, 0.4);
+  // Reasoning models would spend the small token budget on hidden thinking and answer nothing.
+  assert.equal(seen[0].body.reasoning_effort, 'none');
+  assert.equal(seen[0].body.tool_choice, 'required');
+  assert.deepEqual(seen[0].body.messages, [{ role: 'system', content: 'be brief' }, { role: 'user', content: 'news?' }]);
+  assert.deepEqual(seen[0].body.tools[0], { type: 'function', function: { name: 'get_news', description: 'news', parameters: base.tools[0].inputSchema } });
+  assert.deepEqual(toolTurn.content, [{ type: 'toolUse', toolUse: { toolUseId: 'call-9', name: 'get_news', input: { team: 'Harbour City' } } }]);
+  assert.equal(toolTurn.stopReason, 'tool_use');
+  assert.deepEqual(toolTurn.usage, { inputTokens: 7, outputTokens: 2 });
+
+  const finalTurn = await converseOllama({ ...base, messages: [
+    { role: 'user', content: [{ type: 'text', text: 'news?' }] },
+    { role: 'assistant', content: toolTurn.content },
+    { role: 'user', content: [{ type: 'toolResult', toolResult: { toolUseId: 'call-9', content: [{ text: '{"items":[]}' }] } }] },
+  ], fetchImpl: async (_url, init) => { seen.push({ body: JSON.parse(init.body) }); return reply({ content: 'nothing new' }, 'length'); } });
+  assert.deepEqual(seen[1].body.messages.slice(2), [
+    { role: 'assistant', content: null, tool_calls: [{ id: 'call-9', type: 'function', function: { name: 'get_news', arguments: '{"team":"Harbour City"}' } }] },
+    { role: 'tool', tool_call_id: 'call-9', content: '{"items":[]}' },
+  ]);
+  assert.equal(seen[1].body.tool_choice, undefined);
+  assert.deepEqual(finalTurn.content, [{ type: 'text', text: 'nothing new' }]);
+  assert.equal(finalTurn.stopReason, 'max_tokens');
+
+  await assert.rejects(converseOllama({ ...base, messages: [{ role: 'user', content: [{ type: 'text', text: 'x' }] }], fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}) }) }), /ollama chat completions failed: 500/);
+});
+
+test('ollama profiles need no ARN, while bedrock profiles still do', () => {
+  const profiles = JSON.stringify({ haiku: { name: 'small-test' }, sonnet: { name: 'large-test' } });
+  assert.throws(() => modelConfig({ MODEL_PROFILES: profiles, MODEL_KEY: 'sonnet' }), /MODEL_PROFILES.haiku needs an arn/);
+  const config = modelConfig({ BEDROCK_API: 'ollama', MODEL_PROFILES: profiles, MODEL_KEY: 'sonnet' });
+  assert.deepEqual(config.profiles.haiku, { arn: '', name: 'small-test' });
+  assert.equal(config.defaultKey, 'sonnet');
+});
+
+test('model provider follows the selected backend', () => {
+  assert.equal(modelIdentity('haiku', models()).provider, 'anthropic');
+  const prior = process.env.BEDROCK_API;
+  process.env.BEDROCK_API = 'ollama';
+  try { assert.equal(modelIdentity('haiku', models()).provider, 'ollama'); }
+  finally { if (prior === undefined) delete process.env.BEDROCK_API; else process.env.BEDROCK_API = prior; }
 });
