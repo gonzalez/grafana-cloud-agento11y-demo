@@ -39,6 +39,13 @@ regex and heuristic evaluators and the guard rules still apply.
    OLLAMA_HOST=0.0.0.0 ollama serve
    ```
 
+   Or let Terraform do it: `manage_ollama = true` in `examples/kind/terraform.tfvars` starts the
+   host's Ollama with laptop-tuned settings (`ollama_server`: flash attention, a q8_0 KV cache,
+   no idle unload, two loaded models, a 32k context) and pulls the models. It restarts a server
+   it started or the Homebrew service, and refuses to touch any other server on the port.
+   Changing the settings restarts Ollama and interrupts requests in flight. Set
+   `ollama_server = { context_length = null }` when you do not run the coding agents.
+
 2. Create the cluster: `kind create cluster --name touchline`.
 3. Build the agents image and load it into the cluster. The published images do not include the
    Ollama backend yet, so `examples/kind` defaults to a local build (`images` variable):
@@ -88,3 +95,8 @@ Desktop name.
 `examples/kind/coding-agents` runs Claude Code, Codex, pi and OpenCode against the same Ollama and
 sends their telemetry to the stack, so the coding-agent dashboards show local sessions. See its
 README for the setup and for what stays empty (Claude Code cost, the gateway and Bedrock tabs).
+
+Set `run_coding_agents = true` in `terraform.tfvars` and `tofu apply` starts one request per agent and
+model (`coding_agent_models`) in the background once the deployment is up. The apply does not wait for
+it, and a failure never fails the apply; follow `examples/kind/coding-agents/run-all.log`. It re-runs
+only when the deployment is replaced or the model list changes.

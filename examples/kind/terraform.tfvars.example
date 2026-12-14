@@ -11,6 +11,16 @@ grafana_cloud_access_policy_token   = "REPLACE_ME"
 grafana_stack_service_account_token = "REPLACE_ME"
 
 # ollama_base_url = "http://host.docker.internal:11434"
-# ollama_models   = { haiku = "qwen3:8b", sonnet = "qwen3:8b" }
+# ollama_models   = { haiku = "qwen3:4b-instruct", sonnet = "qwen3:8b" }
 # Notional prices for the cost panels; the default is the Haiku-equivalent 1.10 / 5.50 per million.
 # ollama_pricing  = { "qwen3:8b" = { input_per_million = 1.10, output_per_million = 5.50 } }
+
+# Run one request per coding agent and model after the apply, in the background (needs Docker and
+# the models pulled). Progress: examples/kind/coding-agents/run-all.log
+# run_coding_agents   = true
+# coding_agent_models = ["qwen3:8b", "qwen3:4b-instruct"]
+
+# Start the host's Ollama with laptop-tuned settings and pull the models (restarts a server this
+# module started or the Homebrew service; never one it did not start).
+# manage_ollama = true
+# ollama_server = { context_length = null }  # drop the 32k context when not running the coding agents

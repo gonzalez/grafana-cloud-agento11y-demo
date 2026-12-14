@@ -17,10 +17,10 @@ variable "ollama_base_url" {
 }
 
 variable "ollama_models" {
-  description = "Model key (haiku, sonnet) => Ollama model tag. Pull each with `ollama pull`; the model must support tool calling."
+  description = "Model key (haiku, sonnet) => Ollama model tag. The small model takes the many short calls, so the default splits them across qwen3:4b-instruct and qwen3:8b. Pull each with `ollama pull`; the model must support tool calling."
   type        = map(string)
   default = {
-    haiku  = "qwen3:8b"
+    haiku  = "qwen3:4b-instruct"
     sonnet = "qwen3:8b"
   }
 }
