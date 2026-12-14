@@ -7,6 +7,11 @@ locals {
   touchline_enabled  = contains(local.use_cases, "touchline")
   regulatory_enabled = contains(local.use_cases, "regulatory")
 
+  # "bedrock" is the AWS deployment. "ollama" is the local one (kind): no inference profiles, IAM,
+  # Cognito, agent host or CloudWatch streams, and the in-app agents call a local Ollama server.
+  bedrock_enabled = var.model_backend == "bedrock"
+  aws_platform    = local.bedrock_enabled ? 1 : 0
+
   # Independent of the coding-agent host and its gateway team/profile contract.
   regulatory_ids = { for key, suffix in {
     evaluator_number_grounding   = "number_grounding"
@@ -64,16 +69,16 @@ locals {
     experiments = "${var.name}-experiments"
   }
 
-  developers = { for d in var.developers : d.name => merge(d, {
+  developers = { for d in(local.bedrock_enabled ? var.developers : []) : d.name => merge(d, {
     email = "${d.name}@${var.developer_email_domain}"
   }) }
 
   claude_developers = { for name, d in local.developers : name => d if d.agent == "claude-code" }
 
-  teams = toset(var.teams)
+  teams = toset(local.bedrock_enabled ? var.teams : [])
 
   # "<team>.<model key>" => { team, model, source_profile } for per-team application inference profiles.
-  team_models = { for pair in setproduct(var.teams, keys(var.bedrock_models)) :
+  team_models = { for pair in setproduct(local.bedrock_enabled ? var.teams : [], keys(var.bedrock_models)) :
     "${pair[0]}.${pair[1]}" => {
       team           = pair[0]
       model          = pair[1]

@@ -81,6 +81,8 @@ resource "random_password" "postgres" {
 # --- The agent-host secret (JSON keys are a frozen seam with agent-host/) -----------------------
 
 resource "aws_secretsmanager_secret" "agent_host" {
+  count = local.aws_platform
+
   name                    = "${local.prefix}/agent-host"
   description             = "Credentials the ${local.prefix} agent host reads at boot"
   recovery_window_in_days = 0
@@ -88,10 +90,12 @@ resource "aws_secretsmanager_secret" "agent_host" {
 }
 
 resource "aws_secretsmanager_secret_version" "agent_host" {
-  secret_id = aws_secretsmanager_secret.agent_host.id
+  count = local.aws_platform
+
+  secret_id = aws_secretsmanager_secret.agent_host[0].id
   secret_string = jsonencode({
     config                        = local.agent_host_config
-    cognito_client_secret         = aws_cognito_user_pool_client.gateway.client_secret
+    cognito_client_secret         = aws_cognito_user_pool_client.gateway[0].client_secret
     gateway_jwt_secret            = random_password.gateway_jwt_secret.result
     gateway_admin_write_key       = random_password.gateway_admin_write_key.result
     gateway_admin_read_key        = random_password.gateway_admin_read_key.result
@@ -137,7 +141,7 @@ locals {
   agent_host_user_data = base64gzip(templatefile("${local.agent_host_dir}/cloud-init.yaml.tftpl", {
     name               = local.prefix
     aws_region         = local.aws_region
-    secret_arn         = aws_secretsmanager_secret.agent_host.arn
+    secret_arn         = one(aws_secretsmanager_secret.agent_host[*].arn)
     images_registry    = var.images.registry
     images_name_prefix = var.images.name_prefix
     images_tag         = var.images.tag
@@ -167,7 +171,7 @@ locals {
     gateway_models           = local.gateway_models
     team_model_allowlist     = var.team_model_allowlist
     cognito_issuer           = local.cognito_issuer
-    cognito_client_id        = aws_cognito_user_pool_client.gateway.id
+    cognito_client_id        = one(aws_cognito_user_pool_client.gateway[*].id)
     cognito_domain_url       = local.cognito_domain_url
     traffic_enabled          = var.traffic_enabled
     session_interval_minutes = var.developer_session_interval_minutes
@@ -194,7 +198,7 @@ locals {
     source_profile = var.bedrock_models[k]
     id             = replace(regex("anthropic\\.(.+)$", var.bedrock_models[k])[0], "/-[0-9]{8}-v[0-9]+:[0-9]+$/", "")
     upstream_profile_arns_by_team = {
-      for t in var.teams : t => aws_bedrock_inference_profile.team_model["${t}.${k}"].arn
+      for t in var.teams : t => try(aws_bedrock_inference_profile.team_model["${t}.${k}"].arn, null)
     }
   } if contains(keys(var.bedrock_models), k)]
 }
@@ -282,13 +286,15 @@ data "aws_subnet" "agent_host" {
 }
 
 data "aws_ec2_instance_type" "agent_host" {
+  count = local.agent_host
+
   instance_type = var.agent_host_instance_type
 }
 
 data "aws_ssm_parameter" "al2023_ami" {
   count = local.agent_host
 
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-${contains(data.aws_ec2_instance_type.agent_host.supported_architectures, "arm64") ? "arm64" : "x86_64"}"
+  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-${contains(data.aws_ec2_instance_type.agent_host[0].supported_architectures, "arm64") ? "arm64" : "x86_64"}"
 }
 
 resource "aws_security_group" "agent_host" {
@@ -375,7 +381,7 @@ resource "aws_iam_role_policy" "agent_host_secret" {
       Sid      = "ReadBootSecret"
       Effect   = "Allow"
       Action   = ["secretsmanager:GetSecretValue"]
-      Resource = [aws_secretsmanager_secret.agent_host.arn]
+      Resource = [one(aws_secretsmanager_secret.agent_host[*].arn)]
     }]
   })
 }

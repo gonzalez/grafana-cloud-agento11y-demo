@@ -4,7 +4,7 @@
 # gateway telemetry. Only the AWS/Bedrock namespace is streamed.
 
 locals {
-  metric_stream = var.bedrock_metric_stream_enabled ? 1 : 0
+  metric_stream = var.bedrock_metric_stream_enabled && local.bedrock_enabled ? 1 : 0
 }
 
 # Firehose reads {"api_key": "<prometheus user id>:<token>"} at delivery time.

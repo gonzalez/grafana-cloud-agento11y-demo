@@ -17,6 +17,8 @@ resource "random_string" "cognito_domain" {
 }
 
 resource "aws_cognito_user_pool" "gateway" {
+  count = local.aws_platform
+
   name                = "${local.prefix}-gateway"
   alias_attributes    = ["email"]
   mfa_configuration   = "OFF"
@@ -50,7 +52,7 @@ resource "aws_cognito_user_group" "team" {
 
   name         = each.key
   description  = "${local.prefix} ${each.key} team"
-  user_pool_id = aws_cognito_user_pool.gateway.id
+  user_pool_id = aws_cognito_user_pool.gateway[0].id
 }
 
 resource "random_password" "developer" {
@@ -67,7 +69,7 @@ resource "random_password" "developer" {
 resource "aws_cognito_user" "developer" {
   for_each = local.claude_developers
 
-  user_pool_id   = aws_cognito_user_pool.gateway.id
+  user_pool_id   = aws_cognito_user_pool.gateway[0].id
   username       = each.key
   password       = random_password.developer[each.key].result
   message_action = "SUPPRESS"
@@ -81,14 +83,16 @@ resource "aws_cognito_user" "developer" {
 resource "aws_cognito_user_in_group" "developer" {
   for_each = local.claude_developers
 
-  user_pool_id = aws_cognito_user_pool.gateway.id
+  user_pool_id = aws_cognito_user_pool.gateway[0].id
   group_name   = aws_cognito_user_group.team[each.value.team].name
   username     = aws_cognito_user.developer[each.key].username
 }
 
 resource "aws_cognito_user_pool_client" "gateway" {
+  count = local.aws_platform
+
   name         = "${local.prefix}-gateway"
-  user_pool_id = aws_cognito_user_pool.gateway.id
+  user_pool_id = aws_cognito_user_pool.gateway[0].id
 
   generate_secret                      = true
   allowed_oauth_flows_user_pool_client = true
@@ -119,12 +123,14 @@ resource "aws_cognito_user_pool_client" "gateway" {
 
 # Classic hosted UI (managed_login_version 1): the sign-in bot drives its plain HTML form.
 resource "aws_cognito_user_pool_domain" "gateway" {
+  count = local.aws_platform
+
   domain                = "${local.prefix}-gateway-${random_string.cognito_domain.result}"
-  user_pool_id          = aws_cognito_user_pool.gateway.id
+  user_pool_id          = aws_cognito_user_pool.gateway[0].id
   managed_login_version = 1
 }
 
 locals {
-  cognito_issuer     = "https://${aws_cognito_user_pool.gateway.endpoint}"
-  cognito_domain_url = "https://${aws_cognito_user_pool_domain.gateway.domain}.auth.${local.aws_region}.amazoncognito.com"
+  cognito_issuer     = try("https://${aws_cognito_user_pool.gateway[0].endpoint}", "")
+  cognito_domain_url = try("https://${aws_cognito_user_pool_domain.gateway[0].domain}.auth.${local.aws_region}.amazoncognito.com", "")
 }

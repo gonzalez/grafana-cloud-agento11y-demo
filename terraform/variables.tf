@@ -334,3 +334,31 @@ variable "regulatory_content_capture" {
   type        = bool
   default     = true
 }
+
+# --- Model backend ------------------------------------------------------------------------------
+
+variable "model_backend" {
+  description = "Where the in-app agents get completions. \"bedrock\" (default) is the AWS deployment: per-team Bedrock inference profiles, EKS Pod Identity, Cognito, the agent host and the CloudWatch streams. \"ollama\" is the local deployment (kind): none of those AWS resources are created and the agents call the Ollama server at ollama_base_url. It needs agent_host_enabled = false and use_cases = [\"touchline\"]; the dashboards and Agent Observability judges that read Bedrock data stay empty or unscored."
+  type        = string
+  default     = "bedrock"
+
+  validation {
+    condition     = contains(["bedrock", "ollama"], var.model_backend)
+    error_message = "model_backend must be bedrock or ollama."
+  }
+}
+
+variable "ollama_base_url" {
+  description = "Ollama address as the pods see it (model_backend = \"ollama\"). On kind with Ollama on the host, the Docker host gateway name works on Docker Desktop; on Linux use the node network gateway address."
+  type        = string
+  default     = "http://host.docker.internal:11434"
+}
+
+variable "ollama_models" {
+  description = "bedrock_models key => Ollama model tag (model_backend = \"ollama\"). Must cover every key in agent_models. Pick a model that supports tool calling."
+  type        = map(string)
+  default = {
+    haiku  = "qwen3:8b"
+    sonnet = "qwen3:8b"
+  }
+}

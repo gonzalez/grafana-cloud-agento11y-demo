@@ -5,13 +5,16 @@
 # cost and usage can be split by team, and the agents and the gateway call the profile ARN rather
 # than a shared system profile.
 
-data "aws_caller_identity" "current" {}
+# A real STS call, so the Ollama backend (no AWS account) skips it.
+data "aws_caller_identity" "current" {
+  count = local.aws_platform
+}
 data "aws_partition" "current" {}
 data "aws_region" "current" {}
 
 locals {
   aws_region     = data.aws_region.current.region
-  aws_account_id = data.aws_caller_identity.current.account_id
+  aws_account_id = try(data.aws_caller_identity.current[0].account_id, "")
   aws_partition  = data.aws_partition.current.partition
 
   # System profile id prefix => the region-name prefix it is valid from. "global." works anywhere.
@@ -39,7 +42,7 @@ locals {
 }
 
 data "aws_bedrock_inference_profile" "source" {
-  for_each = var.bedrock_models
+  for_each = local.bedrock_enabled || local.regulatory_enabled ? var.bedrock_models : {}
 
   inference_profile_id = each.value
 
@@ -119,7 +122,7 @@ data "aws_iam_policy_document" "bedrock_invoke" {
 # Large payloads and failed Firehose batches land in an S3 bucket that destroy empties.
 
 locals {
-  invocation_logging = var.bedrock_invocation_logging_enabled ? 1 : 0
+  invocation_logging = var.bedrock_invocation_logging_enabled && local.bedrock_enabled ? 1 : 0
 }
 
 data "aws_iam_policy_document" "invocation_logging_key" {

@@ -139,3 +139,30 @@ moved {
   from = data.aws_iam_policy_document.agents_assume
   to   = data.aws_iam_policy_document.agents_assume[0]
 }
+
+# model_backend = "ollama" turns the AWS platform off, so these gained a count. Upgrades in place.
+
+moved {
+  from = aws_cognito_user_pool.gateway
+  to   = aws_cognito_user_pool.gateway[0]
+}
+
+moved {
+  from = aws_cognito_user_pool_client.gateway
+  to   = aws_cognito_user_pool_client.gateway[0]
+}
+
+moved {
+  from = aws_cognito_user_pool_domain.gateway
+  to   = aws_cognito_user_pool_domain.gateway[0]
+}
+
+moved {
+  from = aws_secretsmanager_secret.agent_host
+  to   = aws_secretsmanager_secret.agent_host[0]
+}
+
+moved {
+  from = aws_secretsmanager_secret_version.agent_host
+  to   = aws_secretsmanager_secret_version.agent_host[0]
+}

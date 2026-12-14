@@ -15,7 +15,7 @@ output "gateway_url" {
 
 output "cognito_user_pool_id" {
   description = "Cognito user pool holding the demo developers."
-  value       = aws_cognito_user_pool.gateway.id
+  value       = try(aws_cognito_user_pool.gateway[0].id, null)
 }
 
 output "developers" {
