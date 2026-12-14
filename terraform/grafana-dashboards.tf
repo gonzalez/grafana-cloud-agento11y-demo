@@ -51,9 +51,33 @@ locals {
   ]))
 
   # Raw template values. Each is JSON-string-escaped below because it lands inside a JSON string.
+  # Local inference has no list price: the cost panels use ollama_pricing, defaulting to the
+  # Haiku-equivalent rate per Ollama tag. The Bedrock constants stay literal so that deployment's
+  # rendered dashboards do not change. The log queries filter on the model key (haiku, sonnet)
+  # and the metric queries on the model name, so the name matcher follows ollama_models.
+  ollama_prices = { for tag in distinct(values(var.ollama_models)) : tag => {
+    input  = try(var.ollama_pricing[tag].input_per_million, 1.10)
+    output = try(var.ollama_pricing[tag].output_per_million, 5.50)
+  } }
+  cost_rates = {
+    for key, bedrock_in in { haiku = ["1.1e-06", "5.5e-06"], sonnet = ["3.3e-06", "1.65e-05"] } : key => {
+      input                        = local.bedrock_enabled ? bedrock_in[0] : format("%g", local.ollama_prices[try(var.ollama_models[key], values(var.ollama_models)[0])].input / 1000000)
+      output                       = local.bedrock_enabled ? bedrock_in[1] : format("%g", local.ollama_prices[try(var.ollama_models[key], values(var.ollama_models)[0])].output / 1000000)
+      match                        = local.bedrock_enabled ? ".*${key}.*" : ".*${replace(try(var.ollama_models[key], values(var.ollama_models)[0]), "/[^A-Za-z0-9]/", ".")}.*"
+    }
+  }
+
   grafana_dashboard_values = merge(
     { for k, v in local.service_names : "svc_${k}" => v },
     { for d in ["agents", "bedrock", "claude-code", "gateway", "codex", "pi", "coding-agents"] : "dash_${replace(d, "-", "_")}" => "${local.prefix}-${d}" },
+    {
+      price_haiku_in   = local.cost_rates.haiku.input
+      price_haiku_out  = local.cost_rates.haiku.output
+      price_sonnet_in  = local.cost_rates.sonnet.input
+      price_sonnet_out = local.cost_rates.sonnet.output
+      match_haiku      = local.cost_rates.haiku.match
+      match_sonnet     = local.cost_rates.sonnet.match
+    },
     {
       prefix        = local.prefix
       metric_prefix = local.grafana.metric_prefix

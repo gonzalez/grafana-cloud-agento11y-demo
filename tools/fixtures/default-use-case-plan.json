@@ -74,6 +74,11 @@
       "git_head": "fdd0ee8ee527954031102a79316377e9a3db5994",
       "previous_fixture_sha256": "b47310158a4b70b11f8b358faa5d97f868cc8687b65ab336d63ab9b9cfd9f646",
       "reason": "touchline chart schema made the profile arn optional, so the chart digest in helm_release changes; no other default resource differs"
+    },
+    {
+      "git_head": "7ee9a0b2e8bfb9a4212ce06649c2ae48e1d7d759",
+      "previous_fixture_sha256": "ac1d82543be19f614ed5c54df947115b2ff4c1b7afb7089fe092287e0578ffb8",
+      "reason": "loadgen modelPrices chart value changes the chart digest"
     }
   ],
   "resources": {
@@ -194,7 +199,7 @@
     "grafana_rule_group.recording": "d704351ec2de81e13ca64ac98442fbef0dc40058b52544d196f3912515c49bef",
     "grafana_service_account.experiments[0]": "8ca563f053c76ceeff7afcd1eb2af24ce9ab09fcc4e9478b83c929969d14045d",
     "grafana_service_account_token.experiments[0]": "ef5216343238ff0571c35587961fe7d49993e41bb8d10195b6e00ca4b7c44e3c",
-    "helm_release.this[0]": "7f34234f50ccc5190fccd915f1498d932f4f735776062a3ab2d9d32b37b0d699",
+    "helm_release.this[0]": "9bf206eb2b722e152348d8e6b52858088cb171ff19490a70262522a91b04172b",
     "kubernetes_namespace_v1.this[0]": "bb49bef8d8f0a06cf7d6c89b6cf5bbe2b22a65f9a9323f606d4eb79de2785822",
     "kubernetes_secret_v1.agento11y[0]": "40be4d5437e7426d7e44af1b8036d3a21d5d2299c8beed09c0e22e8ce1def87a",
     "kubernetes_secret_v1.experiments[0]": "b45f536f3403b52473f74aa6d55b103b634c02b68b1e1eb9273ec7b671209ed7",

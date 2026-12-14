@@ -168,7 +168,7 @@ locals {
       siteRequestsPerMinute = var.site_requests_per_minute
     }
     site = { ingress = var.site_ingress }
-  }, { for k, v in { modelBackend = "ollama", ollama = { baseUrl = var.ollama_base_url } } : k => v if !local.bedrock_enabled }) : null
+  }, { for k, v in { modelBackend = "ollama", ollama = { baseUrl = var.ollama_base_url }, loadgen = { modelPrices = { for tag, p in local.ollama_prices : tag => { input = p.input, output = p.output } } } } : k => v if !local.bedrock_enabled }) : null
 }
 
 resource "helm_release" "this" {

@@ -358,6 +358,48 @@ run "ollama_backend_for_kind" {
   }
 }
 
+run "ollama_pricing_feeds_cost_panels_and_budget" {
+  command = plan
+  variables {
+    model_backend        = "ollama"
+    ollama_models        = { haiku = "small-test:1b", sonnet = "large-test:9b" }
+    ollama_pricing       = { "large-test:9b" = { input_per_million = 2, output_per_million = 8 } }
+    agent_host_enabled   = false
+    agent_host_subnet_id = null
+  }
+  assert {
+    condition = (
+      yamldecode(output.chart_values).loadgen.modelPrices["small-test:1b"].input == 1.1 &&
+      yamldecode(output.chart_values).loadgen.modelPrices["small-test:1b"].output == 5.5 &&
+      yamldecode(output.chart_values).loadgen.modelPrices["large-test:9b"].input == 2 &&
+      yamldecode(output.chart_values).loadgen.modelPrices["large-test:9b"].output == 8
+    )
+    error_message = "The load generator must price each Ollama tag from ollama_pricing, defaulting to Haiku-equivalent rates."
+  }
+  assert {
+    condition = (
+      strcontains(grafana_apps_dashboard_dashboard_v2.this["agents"].spec.json, "*2e-06") &&
+      strcontains(grafana_apps_dashboard_dashboard_v2.this["agents"].spec.json, "*8e-06") &&
+      strcontains(grafana_apps_dashboard_dashboard_v2.this["agents"].spec.json, "gen_ai_request_model=~\\\".*large.test.9b.*\\\"") &&
+      !strcontains(grafana_apps_dashboard_dashboard_v2.this["agents"].spec.json, "*1.65e-05") &&
+      !strcontains(grafana_apps_dashboard_dashboard_v2.this["agents"].spec.json, "*3.3e-06")
+    )
+    error_message = "The Touchline cost panels must use the ollama_pricing rates and the Ollama model names."
+  }
+}
+
+run "bedrock_backend_keeps_cost_rates" {
+  command = plan
+  assert {
+    condition = (
+      strcontains(grafana_apps_dashboard_dashboard_v2.this["agents"].spec.json, "*5.5e-06") &&
+      strcontains(grafana_apps_dashboard_dashboard_v2.this["agents"].spec.json, "*1.65e-05") &&
+      !can(yamldecode(output.chart_values).loadgen.modelPrices)
+    )
+    error_message = "The Bedrock deployment must keep the list-price cost rates and add no model prices."
+  }
+}
+
 run "ollama_backend_leaves_out_llm_judges" {
   command = plan
   variables {

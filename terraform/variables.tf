@@ -354,6 +354,19 @@ variable "ollama_base_url" {
   default     = "http://host.docker.internal:11434"
 }
 
+variable "ollama_pricing" {
+  description = "Ollama model tag => notional price in USD per million tokens (model_backend = \"ollama\"). Local inference has no list price, so the cost panels and the load generator budget use this reference price; a tag without an entry uses the Haiku-equivalent 1.10 input and 5.50 output. Not a bill."
+  type = map(object({
+    input_per_million  = number
+    output_per_million = number
+  }))
+  default = {}
+  validation {
+    condition     = alltrue([for p in values(var.ollama_pricing) : p.input_per_million >= 0 && p.output_per_million >= 0])
+    error_message = "ollama_pricing prices must not be negative."
+  }
+}
+
 variable "ollama_models" {
   description = "bedrock_models key => Ollama model tag (model_backend = \"ollama\"). Must cover every key in agent_models. Pick a model that supports tool calling."
   type        = map(string)
