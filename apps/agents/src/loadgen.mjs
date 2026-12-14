@@ -108,15 +108,18 @@ export function pickInjectionQuestion(random = Math.random) {
 // USD per million tokens, Bedrock on-demand list price plus 10% for cross-region profiles. Only
 // used to pace the daily budget, never billed. Unknown models are priced as Sonnet (conservative).
 export const PRICES = { haiku: { input: 1.10, output: 5.50 }, sonnet: { input: 3.30, output: 16.50 }, opus: { input: 5.50, output: 27.50 } };
-export function priceFor(model) {
+/** modelPrices (settings) maps an exact model name, for example a local Ollama tag, to a notional USD-per-million price. */
+export function priceFor(model, modelPrices = {}) {
+  const exact = Object.hasOwn(modelPrices, String(model ?? '')) ? modelPrices[String(model)] : undefined;
+  if (exact) return exact;
   const family = Object.keys(PRICES).find((name) => String(model ?? '').toLowerCase().includes(name));
   return PRICES[family ?? 'sonnet'];
 }
-export function priceUsage(usage) {
+export function priceUsage(usage, modelPrices = {}) {
   if (!Array.isArray(usage)) throw new Error('invalid usage');
   return usage.reduce((cost, row) => {
     if (!row || !Number.isFinite(row.inputTokens) || !Number.isFinite(row.outputTokens) || row.inputTokens < 0 || row.outputTokens < 0) throw new Error('invalid usage');
-    const price = priceFor(row.modelName ?? row.model);
+    const price = priceFor(row.modelName ?? row.model, modelPrices);
     return cost + (row.inputTokens * price.input + row.outputTokens * price.output) / 1_000_000;
   }, 0);
 }
@@ -191,8 +194,14 @@ export async function readSettings(file = settingsFile(), env = process.env) {
   if (!Array.isArray(dailyCurve) || dailyCurve.length !== 24 || dailyCurve.some((v) => !Number.isFinite(v) || v < 0)) throw new Error('invalid loadgen settings: dailyCurve must be 24 non-negative numbers');
   if (!Number.isFinite(requestedInjectionInterval) || requestedInjectionInterval <= 0) throw new Error('invalid loadgen settings: injectionBurstMeanIntervalHours must be > 0');
   if (!Number.isInteger(requestedInjectionSize) || requestedInjectionSize < 1) throw new Error('invalid loadgen settings: injectionBurstMaxSize must be an integer >= 1');
+  const modelPrices = fromFile.modelPrices ?? {};
+  if (!modelPrices || typeof modelPrices !== 'object' || Array.isArray(modelPrices)
+    || Object.values(modelPrices).some((p) => !p || !Number.isFinite(p.input) || !Number.isFinite(p.output) || p.input < 0 || p.output < 0)) {
+    throw new Error('invalid loadgen settings: modelPrices must map model names to {input, output} USD per million tokens');
+  }
   return {
     requestsPerMinute,
+    modelPrices,
     intervalSeconds: requestsPerMinute > 0 ? 60 / requestsPerMinute : Infinity,
     dailyBudgetUsd: Math.min(requestedBudget, MAX_DAILY_BUDGET_USD),
     enabled: enabled && requestsPerMinute > 0,
@@ -255,7 +264,7 @@ export function createLoadgen({ file = settingsFile(), stateDir = process.env.LO
     try { response = await post(payload, siteUrl); if (response?.error) failure = response; }
     catch (error) { failure = error; response = error; }
     const usage = response?.usage ?? [];
-    const spent = state.spent + priceUsage(usage);
+    const spent = state.spent + priceUsage(usage, settings.modelPrices);
     await writeState(stateDir, { day: today, spent, index: state.index + 1 });
     if (failure) log({ event: 'loadgen_request_failed', status: failure.status ?? 0, error: failure.error ?? failure.message, spentUsd: spent });
     else log({ event: 'loadgen_request', day: today, spentUsd: spent, budgetUsd: settings.dailyBudgetUsd, index: state.index + 1 });

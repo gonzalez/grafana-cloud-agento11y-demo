@@ -301,7 +301,7 @@ test('loadgen settings fall back to env, the target follows SITE_URL, and a zero
   assert.equal(picksUrl({}), 'http://touchline-site-api:8080/api/picks');
   const settings = await readSettings(undefined, { LOADGEN_REQUESTS_PER_MINUTE: '6', LOADGEN_DAILY_BUDGET_USD: '5', LOADGEN_ENABLED: 'true' });
   assert.deepEqual(settings, {
-    requestsPerMinute: 6, intervalSeconds: 10, dailyBudgetUsd: 5, enabled: true,
+    requestsPerMinute: 6, intervalSeconds: 10, dailyBudgetUsd: 5, enabled: true, modelPrices: {},
     dailyCurve: DEFAULT_DAILY_CURVE, kickoffPeaksEnabled: true,
     injectionBurstMeanIntervalHours: 4, injectionBurstMaxSize: 3,
   });
@@ -361,6 +361,20 @@ test('pricing matches model families by key or model name and falls back to Sonn
   assert.deepEqual(priceFor('default'), priceFor('sonnet'));
   assert.equal(priceUsage([{ model: 'default', modelName: 'claude-haiku-4-5', inputTokens: 1_000_000, outputTokens: 0 }]), 1.1);
   assert.throws(() => priceUsage([{ model: 'haiku', inputTokens: -1, outputTokens: 0 }]), /invalid usage/);
+});
+
+test('configured model prices price a local model exactly and leave the Bedrock families alone', async () => {
+  const modelPrices = { 'local-test:1b': { input: 2, output: 8 } };
+  assert.equal(priceUsage([{ model: 'haiku', modelName: 'local-test:1b', inputTokens: 1_000_000, outputTokens: 500_000 }], modelPrices), 6);
+  assert.equal(priceUsage([{ model: 'haiku', modelName: 'claude-haiku-4-5', inputTokens: 1_000_000, outputTokens: 0 }], modelPrices), 1.1);
+  assert.equal(priceUsage([{ model: 'x', modelName: 'unlisted:7b', inputTokens: 1_000_000, outputTokens: 0 }], modelPrices), 3.3);
+  const dir = await mkdtemp(join(tmpdir(), 'loadgen-prices-'));
+  const file = join(dir, 'rate.json');
+  await writeFile(file, JSON.stringify({ modelPrices }));
+  assert.deepEqual((await readSettings(file, {})).modelPrices, modelPrices);
+  await writeFile(file, JSON.stringify({ modelPrices: { bad: { input: -1, output: 1 } } }));
+  await assert.rejects(readSettings(file, {}), /modelPrices/);
+  assert.deepEqual((await readSettings(join(dir, 'missing.json'), {})).modelPrices, {});
 });
 
 test('loadgen keeps the daily ceiling across a restart and rolls at UTC midnight', async () => {

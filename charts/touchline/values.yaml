@@ -141,6 +141,10 @@ loadgen:
   # -- Estimated Bedrock spend cap per UTC day (dailyBudgetUsd in the rate file); the load
   # generator itself caps this at 30 USD/day regardless of what is configured here.
   dailyBudgetUsd: 5
+  # -- Exact model name => {input, output} USD per million tokens, for models the built-in
+  # Bedrock price table does not know (a local Ollama tag). Unlisted models keep the built-in
+  # families, and unknown ones are priced as Sonnet. Empty keeps the rate file unchanged.
+  modelPrices: {}
   # -- 24 UTC hour-of-day multipliers (index 0 = 00:00 UTC) shaping traffic.siteRequestsPerMinute
   # across the day. Only the relative shape matters: the load generator renormalises by the
   # curve's own average, so siteRequestsPerMinute always stays the true daily mean. null/omitted

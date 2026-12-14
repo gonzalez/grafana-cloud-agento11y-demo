@@ -158,6 +158,15 @@
       "additionalProperties": true,
       "properties": {
         "dailyBudgetUsd": { "type": "number", "minimum": 0 },
+        "modelPrices": {
+          "type": "object",
+          "description": "Exact model name => notional USD per million tokens, used only to pace dailyBudgetUsd. Local (Ollama) models have no list price.",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["input", "output"],
+            "properties": { "input": { "type": "number", "minimum": 0 }, "output": { "type": "number", "minimum": 0 } }
+          }
+        },
         "dailyCurve": {
           "type": ["array", "null"],
           "items": { "type": "number", "minimum": 0 },
