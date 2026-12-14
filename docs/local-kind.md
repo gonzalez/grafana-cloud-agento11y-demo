@@ -82,3 +82,9 @@ Desktop name.
   `bedrock_invocation_logging_enabled = false`. The plan fails with a message otherwise.
 - Switching an existing AWS deployment to `ollama` destroys its Bedrock profiles, IAM, Cognito and
   agent host. Use a separate state for the local one.
+
+## Coding agents on the local model
+
+`examples/kind/coding-agents` runs Claude Code, Codex, pi and OpenCode against the same Ollama and
+sends their telemetry to the stack, so the coding-agent dashboards show local sessions. See its
+README for the setup and for what stays empty (Claude Code cost, the gateway and Bedrock tabs).
